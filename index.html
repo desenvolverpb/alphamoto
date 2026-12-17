@@ -42,6 +42,7 @@ input::placeholder{color:#8d8d8d}
 .enviar{width:100%;font:400 21px/1 Anton,Impact,sans-serif;text-transform:uppercase;padding:17px;border:0;border-radius:4px;background:#fff;color:#000;cursor:pointer}
 .enviar:hover{background:#dcdcdc}
 .enviar:disabled{opacity:.55;cursor:wait}
+.outro{width:100%;margin-top:16px}
 .isca{position:absolute;left:-9999px}
 .erro{color:var(--erro);font-weight:600;margin-bottom:12px}
 .nota{font-size:14px;color:var(--suave);margin-top:12px}
@@ -85,6 +86,7 @@ dt{color:var(--suave)}dd{margin:0;font-weight:600}
     <h2 id="prontoTitulo">Checklist agendado</h2>
     <dl id="resumo"></dl>
     <p class="nota">Tire um print ou anote o código.</p>
+    <button class="op outro" id="outro" type="button">Agendar outra moto</button>
   </section>
   </div>
 </main>
@@ -112,6 +114,8 @@ function diasDemo() {
   }
   return r;
 }
+
+const DEMO = demo ? diasDemo() : [];
 
 async function api(corpo) {
   // text/plain evita a checagem CORS prévia, que o Apps Script não responde
@@ -141,9 +145,10 @@ function desenhar() {
 
 async function carregar() {
   try {
-    const r = demo ? { ok: true, dias: diasDemo() } : await api();
+    const r = demo ? { ok: true, dias: DEMO } : await api();
     if (!r.ok) throw new Error(r.erro);
-    dias = r.dias;
+    // Horário ocupado some da tela; dia lotado também.
+    dias = r.dias.map(d => ({ data: d.data, horarios: d.horarios.filter(h => h.vagas > 0) })).filter(d => d.horarios.length);
     const atual = dias.find(d => d.data === dia && d.horarios.some(h => h.vagas > 0));
     const livre = atual || dias.find(d => d.horarios.some(h => h.vagas > 0));
     if (!livre) { $('form').hidden = true; $('carregando').hidden = false; $('carregando').textContent = 'Não há horários livres no momento.'; return; }
@@ -176,6 +181,7 @@ $('form').onsubmit = async ev => {
   try {
     const r = demo ? { ok: true, codigo: 'DEMO' } : await api(d);
     if (!r.ok) { if (r.ocupado) await carregar(); return erro(r.erro); }
+    if (demo) DEMO.find(x => x.data === d.data).horarios.find(h => h.hora === d.hora).vagas = 0;
     if (demo) $('prontoTitulo').textContent = 'Demonstração: nada foi salvo';
     $('resumo').replaceChildren(...[['Código', r.codigo],
       ['Dia', fmt(d.data, { weekday: 'long', day: '2-digit', month: 'long' })],
@@ -189,6 +195,12 @@ $('form').onsubmit = async ev => {
   } finally {
     $('enviar').disabled = false; $('enviar').textContent = 'Agendar';
   }
+};
+
+$('outro').onclick = async () => {
+  $('placa').value = $('modelo').value = '';
+  $('pronto').hidden = true; $('carregando').hidden = false; $('carregando').textContent = 'Carregando horários…';
+  await carregar();
 };
 
 carregar();
